@@ -1,0 +1,21 @@
+{
+  "name": "Cuentas Claras",
+  "short_name": "Cuentas",
+  "description": "Control de gastos, tarjetas y pagos compartidos. Funciona sin conexión.",
+  "lang": "es-MX",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F5EFF1",
+  "theme_color": "#B4476B",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nuevo gasto", "url": "./#hoy", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Histórico", "url": "./#historico", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
