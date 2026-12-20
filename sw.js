@@ -1,5 +1,5 @@
 // Cambia VERSION en cada publicación. Las copias de los gastos viven en IndexedDB.
-const VERSION = 'cuentas-claras-v2.0.0';
+const VERSION = 'cuentas-claras-v2.1.0';
 const raiz = new URL('./', self.location.href);
 const nombre = VERSION + ':' + raiz.pathname;
 const opcionales = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -16,7 +16,7 @@ async function actualizar(cache, req) {
   if (!html.includes('Cuentas Claras') || !html.includes('id="main"') || !html.includes('</html>'))
     throw new Error('Página incompleta');
   ultimaPagina = r.clone();
-  await cache.put('index.html', r.clone());
+  await cache.put('index.html', r.clone()).catch(err=>{ if(req.mode!=='navigate') throw err; });
   return r;
 }
 
@@ -43,15 +43,23 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || url.origin !== raiz.origin) return;
   const pagina = req.mode === 'navigate' && (url.pathname === raiz.pathname || url.pathname === raiz.pathname + 'index.html');
   if (!pagina && (req.mode === 'navigate' || !rutas.has(url.pathname))) return;
+  if (pagina) {
+    // La red puede tardar incluso sin cambios. Mantener viva la actualización sin bloquear la vista.
+    const cache = caches.open(nombre);
+    const red = cache.then(c=>actualizar(c,req)).catch(()=>null);
+    e.waitUntil(red.then(()=>{}));
+    e.respondWith((async()=>{
+      const copia=await cache.then(c=>c.match('index.html')).catch(()=>null) || ultimaPagina?.clone();
+      if (copia && typeof setTimeout==='function') {
+        const fresca=await Promise.race([red,new Promise(res=>setTimeout(()=>res(null),250))]);
+        return fresca || copia;
+      }
+      return await red || copia || new Response('Conéctate para descargar Cuentas Claras.',{status:503});
+    })());
+    return;
+  }
   e.respondWith((async () => {
     const cache = await caches.open(nombre);
-    if (pagina) {
-      try { return await actualizar(cache, req); }
-      catch {
-        return await cache.match('index.html') || ultimaPagina?.clone() ||
-          new Response('Conéctate para volver a descargar Cuentas Claras.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-      }
-    }
     const copia = await cache.match(req, { ignoreSearch: true });
     if (copia) return copia;
     const r = await fetch(req);
