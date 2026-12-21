@@ -1,5 +1,5 @@
 // Cambia VERSION en cada publicación. Las copias de los gastos viven en IndexedDB.
-const VERSION = 'cuentas-claras-v2.1.0';
+const VERSION = 'cuentas-claras-v2.2.0';
 const raiz = new URL('./', self.location.href);
 const nombre = VERSION + ':' + raiz.pathname;
 const opcionales = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',

@@ -1,13 +1,30 @@
-# Cuentas Claras · v2.1.0
+# Cuentas Claras · v2.2.0
 
 Aplicación web para registrar gastos en pesos mexicanos, controlar cortes y saldos de tarjetas, repartir pagos mensuales y consultar el histórico. Funciona sin conexión después de la primera carga correcta. La sincronización mediante un repositorio privado de GitHub es opcional.
 
-## Actualizar desde la versión 2.0
+## Actualizar desde la versión 2.0 o 2.1
 
 1. Descarga un respaldo JSON de cada dispositivo desde Ajustes. Guarda las copias con nombres distintos fuera del sitio. Espera a que termine la sincronización si usas GitHub.
-2. Cierra las pestañas de la aplicación. Extrae **Cuentas Claras v2.1.zip**. En el repositorio de la aplicación reemplaza `index.html`, `sw.js` y `README.md` en la misma ubicación. Conserva el repositorio privado de datos.
-3. Al terminar la publicación, abre la dirección habitual con internet en la PC y en Android. Verifica que Ajustes indique **v2.1.0**. Si queda la versión previa, cierra y vuelve a abrir. Mantén la instalación, el perfil y los datos de Chrome.
+2. Cierra las pestañas de la aplicación. Extrae **Cuentas Claras v2.2.zip**. En el repositorio de la aplicación reemplaza `index.html`, `sw.js` y `README.md` en la misma ubicación. En GitHub usa **Add file → Upload files** y guarda con **Commit changes**. Conserva el repositorio privado de datos.
+3. Al terminar la publicación, abre la dirección habitual con internet en la PC y en Android. Verifica que Ajustes indique **v2.2.0**. Si queda la versión previa, cierra y vuelve a abrir. Mantén la instalación, el perfil y los datos de Chrome.
 4. Comprueba tu histórico y actualiza todos tus equipos antes de registrar pagos nuevos. La versión anterior desconoce los nuevos tipos de registro. Para recuperar cambios de otro equipo usa **Ajustes → Sincronizar ahora**.
+
+## Cómo registrar un servicio con tarjeta
+
+1. Configura el día de corte y el día límite en **Tarjetas**. Por ejemplo, corte el 25 y pago el 10.
+2. En **Mensuales → Agregar pago**, guarda Netflix por $299 con esa tarjeta. El día de cargo es cuando se cobra la suscripción. Si el cargo ocurre el 20 de diciembre, queda en el corte del 25 de diciembre con vencimiento el 10 de enero.
+3. Cuando aparezca el cargo en el banco, pulsa **Registrar cargo** y confirma la fecha real. Si ya lo anotaste en Gasto, revisa el movimiento antes de volver a registrarlo. La app avisa si coinciden tarjeta, fecha e importe entre Gasto y Mensuales.
+4. En **Resumen → Saldo por corte → Ver corte**, abre el desglose. Con otra compra de $101 en el mismo periodo, el acumulado será de $400. Si abonas $150 en Tarjetas quedarán $250. Cada gasto se contabiliza una sola vez.
+
+En Gasto se muestran 35 días de próximos pagos y en Resumen se muestran 60, además de los vencidos. Los mensuales de crédito pendientes de registrar aparecen aparte. Los movimientos con fecha futura y las cuotas previstas se distinguen en el estimado. Para un corte ya liquidado o fuera de ese plazo usa **Tarjetas → Consultar otro corte**.
+
+## Borrar o recuperar
+
+- **Gasto → Movimientos de hoy** o **Histórico**. Abre el movimiento, pulsa **Borrar gasto** y confirma **Mover a la papelera**. Si era de un mensual, se indica qué mes se quitará. En compras a meses puedes borrar una sola cuota.
+- **Mensuales → Borrar → Borrar solo este mes** quita el mes seleccionado, su cargo y sus cobros relacionados. En un plan a plazos se recalcula el saldo. Los demás meses siguen disponibles.
+- **Mensuales → Borrar → Borrar la serie** retira las repeticiones sin actividad, incluidas las futuras. Los meses con pagos, cobros o tu parte marcada se conservan. Para quitar también uno de ellos, bórralo por separado.
+- Pulsa **Deshacer** al momento o entra en **Ajustes → Papelera → Restaurar**. Los registros borrados se excluyen de las listas, el CSV y los cálculos. El respaldo JSON y la sincronización conservan la información para recuperarlos. **Anular** mantiene el gasto consultable en **Ver anulados**.
+- Borrar un gasto conserva los abonos al banco y los totales confirmados en **Conciliar**. Si ya confirmaste un estado de cuenta, revisa la diferencia contra los cargos. Los eventos ya importados en calendarios externos se gestionan en ese calendario.
 
 ## Compras entre personas
 
@@ -17,7 +34,7 @@ Aplicación web para registrar gastos en pesos mexicanos, controlar cortes y sal
 
 ## Mensuales
 
-**Ya pagué mi parte** registra tu estado individual para el mes seleccionado. El botón **Marcar pagado** registra el cargo del servicio completo. Los reembolsos de terceros se registran aparte. Solo el pago del servicio reduce la deuda del plan.
+**Ya pagué mi parte** registra tu estado individual para el mes seleccionado. **Registrar cargo** en crédito o **Marcar pagado** en efectivo y débito registra el servicio completo. Los reembolsos de terceros se registran aparte. Solo el pago del servicio reduce la deuda del plan.
 
 En **Agregar pago** o **Editar**, escribe la cuota en **Monto mensual** y abre **Deuda a plazos**. Introduce el total original y, si corresponde, la cantidad ya pagada que aún no figura en la app. Los pagos registrados de ese mensual se suman automáticamente. Si el saldo es menor a la mensualidad se ofrece el importe restante. Evita registrar el mismo plan en Mensuales y en Compras a meses de Tarjetas.
 
@@ -29,7 +46,7 @@ La app carga los registros locales antes de sincronizar. En Ajustes, **Inicio lo
 
 1. **Antes de actualizar**, entra en Ajustes desde el botón de estado de cada dispositivo. Descarga el respaldo JSON del teléfono y de cada PC. Ponles nombres distintos y guárdalos en privado. El CSV sirve para consultar gastos y carece de parte de la información necesaria para restaurar.
 2. Cierra las pestañas antiguas. Actualiza los archivos de la aplicación **en la dirección habitual**. Mantén el sitio, el navegador, el perfil y el almacenamiento existentes. Evita borrar los datos del sitio, desinstalar la app o abrir el HTML directamente desde el ZIP.
-3. Con internet, abre de nuevo la app en cada dispositivo. Comprueba en Ajustes que figure **v2.1.0**. La caché de la versión 1 puede mostrar la página antigua en la primera apertura. Si ocurre, cierra y vuelve a abrir. Evita registrar cambios con versiones distintas en los equipos.
+3. Con internet, abre de nuevo la app en cada dispositivo. Comprueba en Ajustes que figure **v2.2.0**. La caché de la versión 1 puede mostrar la página antigua en la primera apertura. Si ocurre, cierra y vuelve a abrir. Evita registrar cambios con versiones distintas en los equipos.
 4. La primera vez que la versión 2 encuentra documentos locales de la versión 1, guarda una copia en el dispositivo. En Ajustes verás **Antes de actualizar · JSON**. Si falta espacio, puedes consultar y descargar tus datos. Libera espacio sin borrar el almacenamiento de este sitio y vuelve a abrir.
 5. Comprueba el último gasto, un mes anterior y el saldo de cada tarjeta. Si usas la copia privada, pulsa **Sincronizar ahora** en cada equipo y vuelve al primero para recoger los cambios del último. Resuelve los avisos de **Revisar gastos** o **Revisar datos**. Conserva los respaldos originales aunque todo cuadre.
 
@@ -101,7 +118,7 @@ fonts/LICENCIAS.txt
 
 Mantén fuera del sitio los informes, las pruebas, los ZIP y cualquier respaldo o credencial. Abre la dirección HTTPS del sitio en el teléfono y usa la opción de instalar o agregar a la pantalla de inicio. Revisa que la app vuelva a abrir sin conexión antes de depender de ella.
 
-En Ajustes también puedes exportar eventos al calendario. Los de tarjetas cubren el mes actual y los doce siguientes. Actualiza la exportación al modificar fechas y revisa posibles duplicados en tu calendario.
+En Ajustes también puedes exportar eventos al calendario. Los de tarjetas y mensuales cubren el mes actual y los doce siguientes. Actualiza la exportación al modificar fechas y revisa posibles duplicados o repeticiones antiguas en tu calendario.
 
 ## Licencias
 

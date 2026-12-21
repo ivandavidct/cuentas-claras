@@ -2,7 +2,7 @@
 <html lang="es-MX">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zQKAuCS+8DUbMrBllFI/fg5KD7RuSjp7aPF5Vxn5O54='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-U/tx6jDQvWjNWNnzD59DtDajGZcYq9YCsyd9vMQRhRQ='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Cuentas Claras</title>
 <meta name="description" content="Control personal de gastos, tarjetas y pagos compartidos. Funciona sin conexión.">
@@ -102,6 +102,14 @@ textarea{min-height:76px;resize:vertical;line-height:1.4}
 .fb b{font:700 19px/1 var(--display);font-variant-numeric:tabular-nums}.fb span{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-top:3px}
 .prox .t{font-weight:600;line-height:1.25;overflow-wrap:anywhere}.prox .d{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .prox .der{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.prox .importe{font:700 17px/1.3 var(--display);color:var(--accent);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#h-previstos,#r-com .cortes{display:grid;gap:8px;margin-top:14px}
+.ciclo li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;overflow-wrap:anywhere}
+.ciclo ul{padding-left:0}
+@media(max-width:480px){
+  .prox{grid-template-columns:40px minmax(0,1fr);align-items:start}
+  .prox .der{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+}
 .mesnav{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .mesnav h2{font-size:20px}
 .mesnav button{width:44px;padding:0;font-size:20px}
@@ -286,12 +294,14 @@ details .ciclo+.ciclo{margin-top:10px}
       <label for="g-fecha">Fecha<input type="date" id="g-fecha"></label>
       <label for="g-nota">Nota (opcional)<input id="g-nota" maxlength="80" placeholder="Tacos, gasolina…"></label>
     </div>
+    <p class="sub" id="g-corte" aria-live="polite" hidden></p>
     <button class="btn primary block" id="g-guardar" type="submit">Guardar gasto</button>
   </form>
 
   <section class="sec">
     <header><h2>Próximos pagos</h2><span class="sub">35 días</span></header>
     <div id="h-prox" class="lista"></div>
+    <div id="h-previstos" hidden></div>
   </section>
   <section class="sec">
     <header><h2>Movimientos de hoy</h2><a class="link" href="#historico">Ver histórico</a></header>
@@ -506,7 +516,7 @@ const almMem = { todo: async () => JSON.parse(JSON.stringify(mem)), get: async k
 let alm = almMem;
 
 const DEF_CATS = ['Comida', 'Súper', 'Transporte', 'Casa', 'Servicios', 'Salud', 'Ocio', 'Ropa', 'Suscripciones', 'Otros'];
-const baseDe = id => id === 'cfg' ? { cats: { lista: [...DEF_CATS], u: 0 }, tarjetas: {}, fijos: {}, presu: {}, favs: {}, msi: {} } : id === 'pagos' ? { tarjetas: {}, fijos: {}, cobros: {}, abonos: {}, cortes: {}, reembolsos: {}, cuotas: {}, entre:{}, miParte:{} } : { items: {} };
+const baseDe = id => id === 'cfg' ? { cats: { lista: [...DEF_CATS], u: 0 }, tarjetas: {}, fijos: {}, presu: {}, favs: {}, msi: {} } : id === 'pagos' ? { tarjetas: {}, fijos: {}, cobros: {}, abonos: {}, cortes: {}, reembolsos: {}, cuotas: {}, entre:{}, miParte:{}, papelera:{} } : { items: {} };
 const baseMeta = () => ({ repo: '', token: '', shas: {}, dirty: {}, ultSync: 0, ultErr: '', instNo: 0 });
 const S = { cfg: baseDe('cfg'), meses: {}, pagos: baseDe('pagos') };
 let M = baseMeta(), modo = 'cargando', sincronizando = false, otraVez = false, reintentos = 0;
@@ -549,6 +559,11 @@ function validarDoc(id, doc) {
     }
     if (g==='entre') exigir(idSeguro(x.gid) && Number.isInteger(x.indice) && x.indice>=0 && x.indice<99 &&
       fechaValida(x.f) && dineroValido(x.m) && x.m>0 && ['tar','efe'].includes(x.p) && (x.p!=='tar'||idSeguro(x.t)));
+    if (g==='papelera') {
+      exigir(['gasto','mes','serie','cuota'].includes(x.tipo) && idSeguro(x.ref) && typeof x.ok==='boolean' && fechaValida(x.f) && textoValido(x.nombre));
+      exigir(x.tipo==='serie' ? !x.periodo : mesValido(x.periodo));
+      exigir(claveRegistro===clavePapelera(x.tipo,x.ref,x.periodo));
+    }
     if (g==='miParte') exigir(typeof x.ok==='boolean' && (!x.ok || fechaValida(x.f)));
     if (g==='items' && x.bruto!=null) exigir(x.bruto>=x.m);
     if (g === 'items') exigir((x.x && !x.f) || (fechaValida(x.f) && x.f.slice(0,7) === id.slice(2) && dineroValido(x.m) && textoValido(x.c)));
@@ -588,7 +603,7 @@ function validarDoc(id, doc) {
     }
     for (const [clave,x] of Object.entries(mapa)) {
       if (id==='pagos' && ['fijos','tarjetas','cobros'].includes(g)) exigir(clave.at(-8)==='_' && mesValido(clave.slice(-7)));
-      exigir(g === 'presu' ? textoValido(clave) : idSeguro(clave));
+      if (g!=='papelera') exigir(g === 'presu' ? textoValido(clave) : idSeguro(clave));
       if (g === 'cobros') {
         exigir(objPlano(x));
         for (const [n,c] of Object.entries(x)) {
@@ -629,14 +644,14 @@ function lote(claves, modificar) {
 }
 const docsDe = todo => Object.fromEntries(Object.entries(todo).filter(([k,d]) => k.startsWith('doc:') && d!==undefined).map(([k,d]) => [k.slice(4),d]));
 const paquete = docs => JSON.stringify({ app:'cuentas-claras', version:2, exportado:new Date().toISOString(), docs }, null, 1);
-let invalidos = new Set(), revisionVista = 0, indiceBusqueda = null, inicioApp, alertasMov = [], ultimasCompras = null;
-const invalidar = () => { revisionVista++; indiceBusqueda = null; ultimasCompras = null; };
+let invalidos = new Set(), revisionVista = 0, indiceBusqueda = null, inicioApp, alertasMov = [];
+const invalidar = () => { revisionVista++; indiceBusqueda = null; };
 function instalarDoc(id,d) {
   if (id === 'cfg' || id === 'pagos') S[id] = merge(baseDe(id),d);
   else S.meses[id.slice(2)] = d.items || {};
 }
 let posiblesMensuales=[];
-const discrepancias = () => Object.entries(S.pagos.fijos).filter(([,p])=>p.diferencia && !p.revisado);
+const discrepancias = () => Object.entries(S.pagos.fijos).filter(([clave,p])=>p.diferencia && !p.revisado && !borrado('mes',clave.slice(0,-8),clave.slice(-7)));
 function revisarMovimientos() {
   const grupos = new Map();
   for (const [k,items] of Object.entries(S.meses)) for (const [id,g] of Object.entries(items)) {
@@ -649,7 +664,7 @@ function revisarMovimientos() {
     const vigentes = lista.filter(v => !v.g.mov).sort((a,b) => b.g.u-a.g.u || b.k.localeCompare(a.k));
     if (!vigentes.length || vigentes.length > 1) alertasMov.push({id,lista});
     const v=vigentes[0];
-    if (v?.g.fj && !v.g.x) {
+    if (v?.g.fj && !v.g.x && !gastoBorrado(id,v.g)) {
       const periodo=v.g.periodo || periodoPorGasto.get(id) || v.k, clave=v.g.fj+'_'+periodo;
       const otro=servicios.get(clave);
       if (otro) posiblesMensuales.push([otro,{id,...v}]);
@@ -745,7 +760,7 @@ async function guardarLote(patches, ok, accion) {
   for (const id of ids) { instalarDoc(id,resultado['doc:' + id]); rev[id]=(rev[id]||0)+1; }
   invalidar();
   if (alertasMov.length || posiblesMensuales.length) await recargar();
-  else if (ids.filter(id => id.startsWith('m-')).length>1) revisarMovimientos();
+  else if (patches.pagos?.papelera || ids.filter(id => id.startsWith('m-')).length>1) revisarMovimientos();
   Object.assign(M.dirty,resultado.pendientes);
   pintar(); estado();
   // La cola duradera ya se confirmó junto al gasto. Meta es solo el indicador de la interfaz.
@@ -917,10 +932,35 @@ function cuotaMSI(x,i) {
   i=Math.max(0,i-anteriores);
   return (Math.min(total,cuota*(i+1))-Math.min(total,cuota*i))/100;
 }
-const virtuales = k => listaMSI(k,true).flatMap(x => { const i = difMeses(x.inicio, k); if (i < 0 || i >= x.meses) return [];
+// Una marca independiente sobrevive a ediciones offline del importe o la fecha.
+// En los mensuales la identidad es el mes del servicio, aunque el cargo se mueva.
+function clavePapelera(tipo,id,k) {
+  return tipo+'_'+id+(['mes','cuota'].includes(tipo)?'_'+k:'');
+}
+const borrado=(tipo,id,k)=>!!S.pagos.papelera?.[clavePapelera(tipo,id,k)]?.ok;
+function vinculoMensual(id,g) {
+  if(!g.fj) return null;
+  const clave=g.periodo ? g.fj+'_'+g.periodo : pagoVinculado(id)?.[0];
+  if(!clave || (S.pagos.fijos[clave]?.gid && S.pagos.fijos[clave].gid!==id)) return null;
+  return {id:clave.slice(0,-8),k:clave.slice(-7)};
+}
+function gastoBorrado(id,g) {
+  if(borrado('gasto',id)) return true;
+  const link=vinculoMensual(id,g);
+  return link && borrado('mes',link.id,link.k);
+}
+function ocultarMensual(id,k) {
+  if(borrado('mes',id,k)) return true;
+  if(!borrado('serie',id)) return false;
+  const clave=id+'_'+k;
+  return !S.pagos.fijos[clave]?.ok && !S.pagos.miParte[clave]?.ok &&
+    !Object.values(S.pagos.cobros[clave]||{}).some(c=>c.ok) &&
+    !Object.values(S.pagos.reembolsos).some(p=>!p.x && p.fijo===id && p.periodo===k);
+}
+const virtuales = k => listaMSI(k,true).flatMap(x => { const i = difMeses(x.inicio, k); if (i < 0 || i >= x.meses || borrado("cuota",x.id,k)) return [];
   const ajuste=S.pagos.cuotas[x.id+'_'+k];
   return [{ id: 'msi_' + x.id, k, m: cuotaMSI(x, i), c: x.cat || 'Otros', p: 'tar', t: x.t || '', f: iso(fechaDia(+k.slice(0, 4), +k.slice(5) - 1, x.dia || 1)), n: x.nombre + ' · mensualidad ' + (i + 1) + ' de ' + x.meses, msi: x.id, ts: 0, ...(ajuste ? {m:ajuste.m,f:ajuste.f,corregida:true} : {}) }]; });
-const reales = k => { const it = S.meses[k] || {}; return Object.keys(it).map(id => ({ id, k, ...it[id] })).filter(g => g.f && !g.mov); };
+const reales = k => { const it = S.meses[k] || {}; return Object.keys(it).map(id => ({ id, k, ...it[id] })).filter(g => g.f && !g.mov && !gastoBorrado(g.id,g)); };
 const gastos = k => reales(k).concat(virtuales(k));
 const activos = k => gastos(k).filter(g => !g.x);
 function clavesMes(hasta) {
@@ -937,7 +977,7 @@ function avanceDeuda(id) {
   if(!total) return null;
   let abonado=cent(plan.previo);
   for(const [clave,p] of Object.entries(S.pagos.fijos)) {
-    if(!p.ok || clave.slice(0,-8)!==id) continue;
+    if(!p.ok || clave.slice(0,-8)!==id || borrado('mes',id,clave.slice(-7))) continue;
     const g=S.meses[p.mk]?.[p.gid];
     abonado+=cent(p.detalle?.monto??g?.bruto??enMes(plan,clave.slice(-7)).monto);
   }
@@ -958,6 +998,7 @@ function cuotaFija(id,f,saldo=avanceDeuda(id)) {
 function fijos(k=actual()) {
   const fs=[];
   for (const [id,v] of Object.entries(S.cfg.fijos)) {
+    if(ocultarMensual(id,k)) continue;
     const pg=pagoF(id,k), f=pg?.detalle || enMes(v,k);
     if (!pg && (f.archivado || (f.creada && ym(new Date(f.creada))>k))) continue;
     if (f.nombre) fs.push({ ...(pg?f:cuotaFija(id,f)), id });
@@ -969,7 +1010,7 @@ const nomT = id => (S.cfg.tarjetas[id] && S.cfg.tarjetas[id].nombre) || '';
 const etqPago = g => g.p==='otro'?'Pagó otra persona':g.p === 'tar' ? (nomT(g.t) || 'Tarjeta') : 'Efectivo';
 const porCat = gs => { const m = Object.create(null); gs.forEach(g => { m[g.c] = r2((m[g.c] || 0) + Number(g.m)); }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
 const pagoT = (id, k) => { const p = S.pagos.tarjetas[id + '_' + k]; return p && p.ok ? p : null; };
-const pagoF = (id, k) => { const p = S.pagos.fijos[id + '_' + k]; return p && p.ok ? p : null; };
+const pagoF = (id, k) => { if(borrado('mes',id,k)) return null; const p = S.pagos.fijos[id + '_' + k]; return p && p.ok ? p : null; };
 const cobrado = (id,k,n) => !!S.pagos.cobros[id+'_'+k]?.[n]?.ok;
 function fechaEvento(k,fecha) {
   const dias=difDias(fecha,hoyD());
@@ -990,6 +1031,35 @@ function fechaCierre(c,k) {
   const conf=vigente.corte && vigente.pago ? vigente : c;
   return fecha ? parse(fecha) : diaMes(mesCierre(conf,k),conf.corte);
 }
+// La clave es el mes del vencimiento. Se usan los mismos límites que en estimado().
+function periodoDeCargo(id,f) {
+  const base=S.cfg.tarjetas[id];
+  if(!base || !fechaValida(f)) return null;
+  for(let i=0;i<=2;i++) {
+    const k=mesMas(f.slice(0,7),i), c={...enMes(base,k),id};
+    if(c.tipo==='debito' || !c.corte || !c.pago) continue;
+    const cierre=fechaCierre(c,k);
+    if(f<=iso(cierre) && f>iso(fechaCierre(c,mesMas(k,-1))))
+      return {k,cierre,limite:fechaLimite(c,k)};
+  }
+  return null;
+}
+const fechaBreve=d=>fCorta(d)+' '+d.getFullYear();
+function datosCargo(g) {
+  if(g.p!=='tar') return null;
+  const base=S.cfg.tarjetas[g.t];
+  if(!base) return {aviso:'Sin tarjeta asignada · fuera de los cortes'};
+  const c=enMes(base,g.f.slice(0,7));
+  if(c.tipo==='debito') return null;
+  const ciclo=periodoDeCargo(g.t,g.f);
+  const aviso=ciclo ? 'Corte '+fechaBreve(ciclo.cierre)+' · límite de pago '+fechaBreve(ciclo.limite)
+    : 'Revisa los días de corte y de pago en Tarjetas';
+  return {credito:true,ciclo,aviso:aviso+(base.archivada?' · tarjeta archivada':'')};
+}
+function cargoMensual(f,k,pg=pagoF(f.id,k)) {
+  const g=pg?.gid && S.meses[pg.mk]?.[pg.gid];
+  return g?.f && !g.mov ? g : {...f,f:pg?.f || iso(diaMes(k,f.dia))};
+}
 function periodoActual(c) {
   let k=mesMas(actual(),c.pago>c.corte ? 0 : 1);
   if (fechaCierre(c,k)<hoyD()) k=mesMas(k,1);
@@ -997,11 +1067,11 @@ function periodoActual(c) {
 }
 function proxCorte(c) { return fechaCierre(c,periodoActual(c)); }
 function cargosEntre(c,a,b) {
-  const gs=[];
+  const gs=[], meses=cuentasPersonales().indice.get(c.id)?.meses;
   for (let k=a.slice(0,7); mesValido(k) && k<=b.slice(0,7); k=mesMas(k,1)) {
-    for (const g of activos(k)) if (g.p==='tar' && g.t===c.id && g.f>a && g.f<=b) gs.push(g);
+    for(const g of meses?.get(k)||[]) if(g.f>a && g.f<=b) gs.push(g);
+    for(const g of virtuales(k)) if(g.t===c.id && g.f>a && g.f<=b) gs.push(g);
   }
-  for(const p of cuentasPersonales().tarjetas) if(p.t===c.id && p.f>a && p.f<=b) gs.push(p);
   return gs;
 }
 const montoCargo = g => g.bruto ?? g.m;
@@ -1016,7 +1086,9 @@ function estimado(c,limite) {
   const cuenta=c.pago ? c : {...c,pago:limite.getDate()}, k=ym(limite);
   const cierre=fechaCierre(cuenta,k), inicio=fechaCierre(cuenta,mesMas(k,-1));
   const cargos=cargosEntre(c,iso(inicio),iso(cierre));
-  return { inicio,cierre,cargos,cerrado:cierre<=hoyD(),monto:sumarCargos(cargos) };
+  const h=hoy(), previstos=cargos.filter(g=>g.f>h), futuros=sumarCargos(previstos);
+  const monto=sumarCargos(cargos);
+  return {inicio,cierre,cargos,cerrado:cierre<=hoyD(),monto,futuros,registrado:r2(monto-futuros)};
 }
 function abonosDe(id,k) {
   return Object.entries(S.pagos.abonos).filter(([,v])=>!v.x && v.tarjeta===id && (!k || v.periodo===k))
@@ -1039,16 +1111,24 @@ function ciclo(c,k) {
 function inicioSeguimiento(x) {
   return x.desde || (x.creada ? ym(new Date(x.creada)) : actual());
 }
+function primerCargo(id) {
+  let primero=cuentasPersonales().indice.get(id)?.primero;
+  for(const x of Object.values(S.cfg.msi)) if(x.t===id && (!primero || x.inicio<primero)) primero=x.inicio;
+  return primero;
+}
 function periodosTarjeta(c,horizonte=0) {
-  const out=[], t=hoyD();
+  const out=[];
   let proximo=false;
+  let inicio=inicioSeguimiento(c);
+  const primero=primerCargo(c.id);
+  if(!c.desde && primero && primero<inicio) inicio=primero;
   const fin=mesMas(actual(),Math.ceil(horizonte/28)+1);
-  for (let k=inicioSeguimiento(c),i=0; mesValido(k) && (k<=fin || !proximo) && i<2400; k=mesMas(k,1),i++) {
+  for (let k=inicio,i=0; mesValido(k) && (k<=fin || !proximo) && i<2400; k=mesMas(k,1),i++) {
     const conf={...enMes(c,k),id:c.id};
     if (!conf.pago || conf.tipo==='debito') continue;
     const v=ciclo(conf,k);
     if (v.pagado || (c.creada && iso(v.fecha)<iso(new Date(c.creada)) && !v.total)) continue;
-    if (v.vencido && !v.total && !v.abonos.length && v.confirmado===null && v.es && !v.es.cargos.length && k<actual()) continue;
+    if (v.vencido && !v.pendiente) continue;
     if (!v.vencido) {
       if (proximo && v.dias>horizonte) break;
       proximo=true;
@@ -1060,27 +1140,25 @@ function periodosTarjeta(c,horizonte=0) {
 }
 function recordatorio(c) {
   const n = +c.cadaMeses || 0; if (!n) return null;
-  let ult = c.ultCompra || ''; const h = hoy();
-  if (!ultimasCompras || ultimasCompras.hoy!==h) {
-    const fechas=new Map();
-    for (const k of Object.keys(S.meses)) for (const g of reales(k)) {
-      if (!g.x && g.p==='tar' && g.f<=h && g.f>(fechas.get(g.t)||'')) fechas.set(g.t,g.f);
-    }
-    ultimasCompras={hoy:h,fechas};
-  }
-  const u=ultimasCompras.fechas.get(c.id);
-  if (u && u>ult) ult=u;
-  for(const a of cuentasPersonales().tarjetas) if(a.t===c.id && a.f<=h && a.f>ult) ult=a.f;
+  let ult=c.ultCompra||'';
+  const u=cuentasPersonales().indice.get(c.id)?.ultima;
+  if(u && u>ult) ult=u;
   const base = ult ? parse(ult) : (c.creada ? new Date(c.creada) : hoyD());
   const lim = addMeses(new Date(base.getFullYear(), base.getMonth(), base.getDate()), n);
   return { ultima: ult || null, limite: lim, dias: difDias(lim, hoyD()), cada: n };
 }
 function estadoMSI(x) {
-  const hk=actual(), i=difMeses(x.inicio,hk);
-  const cobrada=i>=0 && i<x.meses && diaMes(hk,x.dia||1)<=hoyD();
-  const pagadas=Math.min(x.meses,Math.max(0,i+(cobrada?1:0)));
-  const pagado=r2((x.aplicado||0)+suma(Array.from({length:Math.max(0,pagadas-(x.previas||0))},(_,j)=>({m:cuotaMSI(x,j+(x.previas||0))}))));
-  return { pagadas, cuota: i >= 0 && i < x.meses ? cuotaMSI(x, i) : 0, resta: r2(x.total - pagado), fin: mesMas(x.inicio, x.meses - 1), vigente: mesMas(x.inicio, x.meses - 1) >= hk };
+  const hk=actual(), h=hoy(), fin=mesMas(x.inicio,x.meses-1);
+  let pagadas=0, cuota=0, futuras=0;
+  for(let i=0;i<x.meses;i++) {
+    const k=mesMas(x.inicio,i);
+    if(borrado('cuota',x.id,k)) continue;
+    const ajuste=S.pagos.cuotas[x.id+'_'+k];
+    const f=ajuste?.f || iso(diaMes(k,x.dia||1)), monto=ajuste?.m ?? cuotaMSI(x,i);
+    if(k===hk) cuota=monto;
+    if(f<=h) pagadas++; else futuras+=cent(monto);
+  }
+  return {pagadas,cuota,resta:futuras/100,fin,vigente:fin>=hk};
 }
 function reparto(f) {
   const ps = f.personas || [], total = +f.monto || 0;
@@ -1094,32 +1172,54 @@ function reparto(f) {
   const cuota=i=>(base+(i<resto ? 1 : 0))/100;
   return {mio:f.yo===false ? 0 : cuota(0),otros:ps.map((n,i)=>({n,m:cuota(i+(f.yo===false ? 0 : 1))}))};
 }
-function proximos(horizonte) {
+function resumenCorte(v,conSaldo=true) {
+  const es=v.es, partes=[];
+  if(es) {
+    partes.push('Corte '+fechaBreve(es.cierre), 'Cargos '+money(es.registrado));
+    if(es.futuros) partes.push('previstos '+money(es.futuros));
+  }
+  if(v.confirmado!==null) partes.push('estado confirmado '+money(v.confirmado));
+  if(v.abonado!==v.creditos) partes.push('abonado '+money(v.abonado-v.creditos));
+  if(v.creditos) partes.push('devoluciones '+money(v.creditos));
+  if(conSaldo) partes.push((es && !es.cerrado?'saldo estimado ':'pendiente ')+money(v.pendiente));
+  return partes.join(' · ');
+}
+function proximos(horizonte,previsiones=null) {
   const out = [];
   tarjetas().forEach(c => {
     if (c.tipo !== 'debito' && c.pago) {
       for (const v of periodosTarjeta(c,horizonte)) {
-        const texto=v.es && !v.es.cerrado ? 'Va en ' : v.confirmado!==null ? 'Pendiente ' : 'Estimado ';
-        const detalle=v.total || v.abonado ? texto+money(v.pendiente)+(v.abonado ? ' · abonado '+money(v.abonado) : '') : 'Fecha límite de pago';
-        out.push({...v,tipo:'t',id:c.id,titulo:'Pagar '+c.nombre,detalle,accion:'Abonar'});
+        if(!v.pendiente) continue;
+        const n=v.es?.cargos.length;
+        const titulo=c.nombre+(n?' · '+n+(n===1?' cargo':' cargos'):' · estado de cuenta');
+        out.push({...v,tipo:'t',id:c.id,titulo,detalle:resumenCorte(v),accion:'Ver corte'});
       }
     }
     const r = recordatorio(c);
     if (r) out.push({ fecha: r.limite, dias: r.dias, vencido: r.dias < 0, tipo: 'c', id: c.id, titulo: 'Usar ' + c.nombre, detalle: c.nota || ('Una compra cada ' + r.cada + (r.cada === 1 ? ' mes' : ' meses') + ' para evitar anualidad'), accion: 'Ya compré' });
   });
-  const fin=mesMas(actual(),Math.ceil(horizonte/28)+1);
+  return out.concat(eventosMensuales(horizonte,previsiones)).filter(p=>p.dias<=horizonte)
+    .sort((a,b)=>a.vencido&&b.vencido ? b.fecha-a.fecha : a.fecha-b.fecha);
+}
+function eventosMensuales(horizonte,previsiones=null) {
+  const out=[], fin=mesMas(actual(),Math.ceil(horizonte/28)+1);
   for (const [id,base] of Object.entries(S.cfg.fijos)) {
     const saldo=avanceDeuda(id);
     for (let k=inicioSeguimiento(base); k<=fin; k=mesMas(k,1)) {
       if(saldo && !saldo.resta) break;
       const f=cuotaFija(id,enMes(base,k),saldo);
       if(!f.monto) continue;
-      if (!f.dia || f.archivado || pagoF(id,k)) continue;
+      if (!f.dia || f.archivado || pagoF(id,k) || ocultarMensual(id,k)) continue;
       const fecha=diaMes(k,f.dia);
       if (f.creada && iso(fecha)<iso(new Date(f.creada))) continue;
       const rp=reparto(f);
       if(saldo) saldo.resta=r2(saldo.resta-f.monto);
-      out.push({...fechaEvento(k,fecha),tipo:'f',id,titulo:f.nombre,detalle:money(f.monto)+(rp.otros.length?' · tu parte '+money(rp.mio):''),accion:'Marcar pagado'});
+      const evento={...fechaEvento(k,fecha),tipo:'f',id,titulo:f.nombre,detalle:money(f.monto)+(rp.otros.length?' · tu parte '+money(rp.mio):''),accion:'Marcar pagado'};
+      if(evento.dias>horizonte) break;
+      const cargo=datosCargo({...f,f:iso(fecha)});
+      if(cargo) {
+        previsiones?.push({...evento,previsto:true,titulo:f.nombre+' · '+mesLargo(k),accion:'Registrar',detalle:evento.detalle+' · '+etqPago(f)+' · '+cargo.aviso});
+      } else out.push(evento);
     }
   }
   return out.filter(p=>p.dias<=horizonte).sort((a,b)=>a.vencido&&b.vencido ? b.fecha-a.fecha : a.fecha-b.fecha);
@@ -1237,6 +1337,13 @@ function pintarCaptura() {
   const fs = favs(); $('#g-favs-f').hidden = !fs.length;
   $('#g-favs').innerHTML = fs.map(f => `<button type="button" class="chip fav" data-f="${f.id}">${esc(f.n || f.c)} · ${money(f.m)}</button>`).join('');
   if (fechaAuto && !$('#g-fecha').value) $('#g-fecha').value=hoy();
+  vistaCorte();
+}
+function vistaCorte() {
+  const f=$('#g-fecha').value;
+  const datos=fechaValida(f) && $('#g-tipo').value!=='otro' && datosCargo({f,p:selPago,t:selTar});
+  $('#g-corte').hidden=!datos;
+  $('#g-corte').textContent=datos?.aviso||'';
 }
 function avisoPresu(cat, k) {
   const B = presu(cat); if (!B || k !== ym(hoyD())) return '';
@@ -1261,6 +1368,7 @@ function modoGasto() {
   const tipo=$('#g-tipo').value;
   $('#g-grupo').hidden=tipo!=='grupo'; $('#g-ajeno').hidden=tipo!=='otro';
   $('#g-medio').hidden=tipo==='otro';
+  vistaCorte();
   if(tipo==='grupo') vistaGrupo();
 }
 $('#g-tipo').onchange=modoGasto;
@@ -1269,7 +1377,20 @@ $('#g-monto').addEventListener('input',()=>{if($('#g-tipo').value==='grupo') vis
 
 let cacheEntre;
 function cuentasPersonales() {
-  if(cacheEntre?.revision===revisionVista) return cacheEntre;
+  const h=hoy();
+  if(cacheEntre?.revision===revisionVista && cacheEntre.hoy===h) return cacheEntre;
+  // Una sola pasada para saldos entre personas, cortes y avisos de uso.
+  const indice=new Map();
+  function indexar(g) {
+    if(!g.t) return;
+    const k=g.f.slice(0,7);
+    if(!indice.has(g.t)) indice.set(g.t,{meses:new Map(),primero:k,ultima:''});
+    const v=indice.get(g.t);
+    if(k<v.primero) v.primero=k;
+    if(g.f<=h && g.f>v.ultima) v.ultima=g.f;
+    if(!v.meses.has(k)) v.meses.set(k,[]);
+    v.meses.get(k).push(g);
+  }
   const grupos=new Map(), filas=[], tarjetas=[];
   for(const [key,a] of Object.entries(S.pagos.entre)) {
     if(a.x) continue;
@@ -1278,7 +1399,9 @@ function cuentasPersonales() {
   }
   let debo=0,cobrar=0;
   for(const items of Object.values(S.meses)) for(const [id,g] of Object.entries(items)) {
-    if(!g.partes || g.x || g.mov) continue;
+    if(g.x || g.mov || (!g.partes && g.p!=='tar') || gastoBorrado(id,g)) continue;
+    if(g.p==='tar') indexar({id,k:g.f.slice(0,7),...g});
+    if(!g.partes) continue;
     const saliente=g.p==='otro', pagos=grupos.get(id)||[];
     const partes=(saliente?[{n:g.acreedor,m:g.m}]:g.partes).map((o,i)=>{
       const historial=pagos.filter(p=>p.indice===i).sort((a,b)=>a.f.localeCompare(b.f));
@@ -1290,7 +1413,8 @@ function cuentasPersonales() {
     filas.push({id,g,saliente,partes});
   }
   filas.sort((a,b)=>b.g.f.localeCompare(a.g.f));
-  return cacheEntre={revision:revisionVista,filas,tarjetas,debo:debo/100,cobrar:cobrar/100};
+  tarjetas.forEach(indexar);
+  return cacheEntre={revision:revisionVista,hoy:h,indice,filas,tarjetas,debo:debo/100,cobrar:cobrar/100};
 }
 function panelPersonas() {
   const caja=$('#cuentas-personas'), {filas,debo,cobrar}=cuentasPersonales();
@@ -1302,7 +1426,7 @@ function panelPersonas() {
     ${partes.map(o=>`<div class="persona-pago">
       <div class="dato"><b>${esc(o.n)}</b><span>${money(o.m)}</span></div>
       <p class="sub">${saliente?'Pagado':'Recibido'} ${money(o.cubierto)} · ${o.pendiente<0?'Revisa el excedente de '+money(-o.pendiente):o.pendiente?'faltan '+money(o.pendiente):'Liquidado'}</p>
-      ${o.historial.map(a=>`<div class="dato"><span>${a.f} · ${money(a.m)} · ${saliente?esc(etqPago(a)):'Cobro'}</span><button class="link" data-a="anular-entre" data-id="${a.key}">Anular</button></div>`).join('')}
+      ${o.historial.map(a=>`<div class="dato"><span>${a.f} · ${money(a.m)} · ${saliente?esc([etqPago(a),datosCargo(a)?.aviso].filter(Boolean).join(' · ')):'Cobro'}</span><button class="link" data-a="anular-entre" data-id="${a.key}">Anular</button></div>`).join('')}
       ${o.pendiente>0?`<button class="btn sm" data-a="entre" data-id="${id}" data-i="${o.i}">${saliente?'Registrar pago a':'Registrar cobro de'} ${esc(o.n)}</button>`:''}</div>`).join('')}</details>`;
   const abiertas=[],cerradas=[];
   for(const fila of filas) (fila.partes.some(o=>o.pendiente!==0)?abiertas:cerradas).push(fila);
@@ -1327,7 +1451,15 @@ function hojaEntre(id,i) {
       {texto:'Deshacer',fn:()=>anularRegistro('entre',key,true)})) cerrar();
   });
 }
+function confirmarCargoUnico(d,mensual) {
+  if(d.p!=='tar' || !d.t || !window.confirm) return true;
+  const posible=reales(d.f.slice(0,7)).some(g=>!g.x && !!g.fj!==mensual && g.p==='tar' &&
+    g.t===d.t && g.f===d.f && cent(montoCargo(g))===cent(montoCargo(d)));
+  return !posible || window.confirm('Ya hay un cargo de '+money(montoCargo(d))+' en '+nomT(d.t)+' el '+d.f+
+    (mensual?' en Histórico.':' en Mensuales.')+' ¿Es una compra distinta y quieres sumar otro cargo?');
+}
 function registrar(d) {
+  if(!confirmarCargoUnico(d,false)) return Promise.resolve(false);
   const id = nid(), k = d.f.slice(0, 7);
   return guardar('m-' + k, { items: { [id]: { ...d, ts: Date.now() } } }, () => 'Guardado: ' + money(d.m) + ' en ' + d.c + avisoPresu(d.c,k),
     { texto: 'Deshacer', fn: () => guardar('m-' + k, { items: { [id]: { x: true } } }, 'Gasto anulado') });
@@ -1348,7 +1480,7 @@ $('#g-monto').addEventListener('input',e=>{
   previa.hidden=!v || !/[^0-9]/.test(v);
   previa.textContent=dineroValido(m)?'Se registrará '+money(m)+' MXN':'Usa un importe como 1,234.56 o 1.234,56.';
 });
-$('#g-fecha').addEventListener('change', e => { fechaAuto = !e.target.value || e.target.value === hoy(); });
+$('#g-fecha').addEventListener('change', e => { fechaAuto = !e.target.value || e.target.value === hoy(); vistaCorte(); });
 $('#f-gasto').addEventListener('submit', e => {
   e.preventDefault();
   const m = leerMonto($('#g-monto').value);
@@ -1388,13 +1520,21 @@ $('#f-gasto').addEventListener('submit', e => {
 });
 const filaMov = g => `<button type="button" class="mov${g.x ? ' anulado' : ''}" data-a="editar" data-k="${g.k}" data-id="${g.id}">
   <b>${esc(g.c)}</b><span class="m">${money(g.m)}</span>
-  <small>${esc(etqPago(g))}${g.n ? ' · ' + esc(g.n) : ''}${g.x ? ' · Anulado' : ''}</small></button>`;
+  <small>${esc(etqPago(g))}${g.n ? ' · ' + esc(g.n) : ''}${g.x ? ' · Anulado' : ''}</small>
+  ${detalleMovimiento(g)}</button>`;
+function detalleMovimiento(g) {
+  const datos=datosCargo(g);
+  if(!datos || g.x) return '';
+  return `<small>${g.bruto>g.m?'Cargo total '+money(g.bruto)+' · ':''}${esc(datos.aviso)}</small>`;
+}
 function filaProx(p) {
-  const cls = p.vencido ? 'crit' : p.dias <= 3 ? 'warn' : '';
-  const txt = p.vencido ? 'Venció ' + enDias(p.dias) : cap(enDias(p.dias));
+  const cls = p.previsto ? '' : p.vencido ? 'crit' : p.dias <= 3 ? 'warn' : '';
+  const txt = p.previsto && p.vencido ? 'Por revisar' : p.vencido ? 'Venció ' + enDias(p.dias) : cap(enDias(p.dias));
   const a = p.tipo === 't' ? 'pagar-t' : p.tipo === 'f' ? 'pagar-f' : 'compra';
+  const detalle=p.tipo==='t'?resumenCorte(p,false):p.detalle;
   return `<div class="prox ${cls}"><div class="fb"><b>${p.fecha.getDate()}</b><span>${MESC[p.fecha.getMonth()]}</span></div>
-    <div><div class="t">${esc(p.titulo)}</div><div class="d">${esc(p.detalle)}</div></div>
+    <div><div class="t">${esc(p.titulo)}</div>${p.tipo==='t'?`<div class="importe">${p.es && !p.es.cerrado?'Estimado':'Pendiente'} ${money(p.pendiente)}</div>
+      <div class="d">Límite ${fechaBreve(p.fecha)}</div>`:''}<div class="d">${esc(detalle)}</div></div>
     <div class="der"><span class="pill ${cls}">${esc(txt)}</span><button type="button" class="btn sm" aria-label="${esc(p.accion+' · '+p.titulo+' · '+iso(p.fecha))}" data-a="${a}" data-id="${p.id}" data-k="${p.clave || ''}">${esc(p.accion)}</button></div></div>`;
 }
 function pintarHoy() {
@@ -1415,7 +1555,14 @@ function pintarHoy() {
   if (!conGH() && Object.keys(S.meses).length && Date.now()-(M.exportacion||0)>14*864e5)
     avisos.push('Guarda una copia de tu histórico.');
   $('#avisos').innerHTML=avisos.map(a=>`<p class="nota">${a}<button type="button" class="link" data-a="ajustes">Ajustes</button></p>`).join('');
-  const px = proximos(35);
+  const previstos=[], px=proximos(35,previstos);
+  previstos.sort((a,b)=>a.fecha-b.fecha);
+  const atras=previstos.filter(p=>p.vencido);
+  $('#h-previstos').hidden=!previstos.length;
+  $('#h-previstos').innerHTML=`<h3>Cargos mensuales por registrar</h3>
+    <p class="sub">Registra cada cargo cuando aparezca en tu tarjeta. Se sumará una sola vez al corte.</p>
+    ${atras.length?`<details><summary>${atras.length} por revisar</summary>${atras.map(filaProx).join('')}</details>`:''}
+    ${previstos.filter(p=>!p.vencido).map(filaProx).join('')}`;
   const vencidos=px.filter(p=>p.vencido), futuros=px.filter(p=>!p.vencido);
   $('#h-prox').innerHTML=(vencidos.length?`<details class="nota"><summary>${vencidos.length} vencidos sin registrar</summary>${vencidos.map(filaProx).join('')}</details>`:'')+
     (futuros.map(filaProx).join('') || '<p class="vacio">Sin pagos próximos en estos 35 días.</p>');
@@ -1525,6 +1672,44 @@ $('#hi-q').addEventListener('input',e=>{
 function pagoVinculado(id) {
   return Object.entries(S.pagos.fijos).find(([,p]) => p.gid === id);
 }
+function recuperarBorrado(clave) {
+  const registro=S.pagos.papelera[clave];
+  if(!registro?.ok) return false;
+  return guardar('pagos',{papelera:{[clave]:{...registro,ok:false}}},'Restaurado');
+}
+async function borrarRegistro(tipo,ref,periodo,nombre) {
+  const clave=clavePapelera(tipo,ref,periodo);
+  const registro={tipo,ref,periodo,nombre:nombre.slice(0,1000),ok:true,f:hoy()};
+  return guardar('pagos',{papelera:{[clave]:registro}},'Movido a la papelera',
+    {texto:'Deshacer',fn:()=>recuperarBorrado(clave)});
+}
+function confirmarBorrado(tipo,id,k,nombre,monto) {
+  const mes=tipo==='mes', serie=tipo==='serie', cuota=tipo==='cuota';
+  const efecto=serie ? 'Se quitan las repeticiones sin registrar, incluidas las futuras. Se conservan los meses con pagos, cobros o tu parte marcada. Puedes borrarlos uno por uno.' :
+    cuota ? 'Se excluye esta cuota de los gastos y del corte. Las demás cuotas mantienen su importe.' :
+    (mes?'Solo se quita este mes, incluido el cargo vinculado. El resto del plan continúa.':'Se quita el gasto del histórico y los totales.')+
+    ' También se excluyen los pagos y cobros entre personas vinculados.';
+  abrir(serie?'¿Borrar la serie?':mes?'¿Borrar este mes?':cuota?'¿Borrar esta cuota?':'¿Borrar gasto?',
+    `<p><b>${esc(nombre)}</b>${serie?'':' · '+esc(mesLargo(k))+' · '+money(monto)}</p>
+    <p>${efecto}</p>
+    <p class="sub">Los abonos al banco y los importes confirmados se conservan. Puedes restaurar desde Ajustes → Papelera.</p>
+    <div class="acciones"><button type="button" class="btn" id="no-borrar">Cancelar</button>
+    <button type="submit" class="btn peligro">Mover a la papelera</button></div>`,async()=>{
+      if(await borrarRegistro(tipo,id,serie?'':k,nombre)) cerrar();
+    });
+  $('#no-borrar').onclick=()=>cerrar();
+}
+function borrarMensual(id,k) {
+  const f=fijos(k).find(v=>v.id===id);
+  if(!f) return;
+  abrir('Borrar mensual',`<p><b>${esc(f.nombre)}</b> · ${esc(mesLargo(k))}</p>
+    <button type="button" id="borrar-mes" class="btn block">Borrar solo este mes</button>
+    <p class="sub">Quita también el movimiento de este mes si ya lo registraste.</p>
+    ${borrado('serie',id)?'':`<button type="button" id="borrar-serie" class="btn block">Borrar la serie</button>
+    <p class="sub">Quita los meses sin registrar. Conserva el histórico con pagos y cobros.</p>`}`);
+  $('#borrar-mes').onclick=()=>confirmarBorrado('mes',id,k,f.nombre,f.monto);
+  if(!borrado('serie',id)) $('#borrar-serie').onclick=()=>confirmarBorrado('serie',id,k,f.nombre);
+}
 function cambiarAnulacion(k,id,x) {
   const lot = {['m-'+k]:{items:{[id]:{x}}}};
   const link=pagoVinculado(id);
@@ -1537,16 +1722,26 @@ function trasladar(k,id,g,nuevo) {
   const destino={...g,...nuevo,mov:false,x:!!g.x,destino:''};
   const lot={['m-'+nk]:{items:{[id]:destino}}};
   if (nk!==k) lot['m-'+k]={items:{[id]:{x:true,mov:true,destino:nk}}};
-  if (link) lot.pagos={fijos:{[link[0]]:{mk:nk,f:nuevo.f,ok:!g.x}}};
+  if (link) {
+    const actual=link[1].detalle;
+    const detalle=actual ? {detalle:{...actual,p:nuevo.p,t:nuevo.t,cat:nuevo.c,monto:nuevo.bruto??actual.monto}} : {};
+    lot.pagos={fijos:{[link[0]]:{mk:nk,f:nuevo.f,ok:!g.x,...detalle}}};
+  }
   return guardarLote(lot,nk===k ? 'Cambios guardados' : 'Gasto movido a '+mesLargo(nk).toLowerCase());
 }
 function hojaGasto(k, id) {
   const g = (S.meses[k] || {})[id]; if (!g) return;
+  const link=vinculoMensual(id,g);
+  const detalle=link && pagoF(link.id,link.k)?.detalle;
+  const borrar=()=>link?confirmarBorrado('mes',link.id,link.k,g.n||g.c,montoCargo(g)):
+    confirmarBorrado('gasto',id,k,(g.n||g.c)+' · '+g.f,montoCargo(g));
+  const botonBorrar='<button type="button" id="e-borrar" class="btn peligro block">Borrar gasto</button>';
   if(g.partes) {
     abrir(g.x?'Compra anulada':'Compra entre personas',`<p>${esc(g.n||g.c)} · ${g.f}</p>
       <p class="nota">${g.acreedor?'Le debes originalmente '+money(g.m)+' a '+esc(g.acreedor):'Total '+money(g.bruto)+' · tu parte '+money(g.m)}</p>
       <p class="sub">Consulta los pagos en Gasto → Compras entre personas. Anular excluye también los pagos relacionados. Al restaurar se recuperan juntos.</p>
-      <button class="btn">${g.x?'Restaurar':'Anular compra'}</button>`,async()=>{if(await cambiarAnulacion(k,id,!g.x)) cerrar();});
+      <button class="btn">${g.x?'Restaurar':'Anular compra'}</button>${botonBorrar}`,async()=>{if(await cambiarAnulacion(k,id,!g.x)) cerrar();});
+    $('#e-borrar').onclick=borrar;
     return;
   }
   abrir(g.x ? 'Gasto anulado' : 'Editar gasto', `
@@ -1554,12 +1749,15 @@ function hojaGasto(k, id) {
     <label for="e-fecha">Fecha<input id="e-fecha" type="date" value="${esc(g.f)}"></label></div>
     <div class="row2"><label for="e-cat">Categoría<select id="e-cat">${optCats(g.c)}</select></label>
     <label for="e-pago">Forma de pago<select id="e-pago">${optPago(g.p, g.t)}</select></label></div>
-    ${g.fj ? '<label>Cargo total a la tarjeta<input id="e-bruto" inputmode="decimal" value="'+esc(g.bruto ?? '')+'" placeholder="Confirma el importe original"></label><p class="sub">Monto es tu parte personal. El cargo incluye lo que adelantaste por otros.</p>' : ''}
+    ${detalle ? '<p class="sub">Para cambiar el importe o el reparto usa <button class="link" type="button" id="e-mensual">Corregir solo este mes</button>. Aquí puedes cambiar la fecha y el medio de pago.</p>':''}
+    ${g.fj ? '<label>Importe total del cargo<input id="e-bruto" inputmode="decimal" value="'+esc(g.bruto ?? '')+'" placeholder="Confirma el importe original"></label><p class="sub">Monto es tu parte personal. El cargo incluye lo que adelantaste por otros.</p>' : ''}
     <label for="e-nota">Nota<input id="e-nota" maxlength="80" value="${esc(g.n || '')}"></label>
+    <p class="sub" id="e-corte"></p>
     <p class="sub">Anular no borra el gasto: deja de sumar, pero se queda en el histórico y puedes restaurarlo.</p>
     <div class="acciones"><button class="btn primary" type="submit">Guardar cambios</button>
     <button class="btn ${g.x ? '' : 'peligro'}" type="button" id="e-anular">${g.x ? 'Restaurar' : 'Anular gasto'}</button></div>
-    ${g.x ? '' : '<button class="btn block" type="button" id="e-fav">Crear atajo con este gasto</button>'}`, () => {
+    ${g.x ? '' : '<button class="btn block" type="button" id="e-fav">Crear atajo con este gasto</button>'}
+    ${botonBorrar}`, () => {
     const m=leerMonto($('#e-monto').value), f=$('#e-fecha').value;
     if (!(m>0 || (m===0 && g.fj)) || !fechaValida(f)) return toast('Revisa el monto y la fecha.','crit');
     const nuevo = { m, f, c: $('#e-cat').value, ...leerPago($('#e-pago').value), n: $('#e-nota').value.trim() }, nk = f.slice(0, 7);
@@ -1568,8 +1766,20 @@ function hojaGasto(k, id) {
       if (!(bruto>0 && bruto>=m)) return toast('El cargo debe incluir tu parte.','crit');
       nuevo.bruto=bruto;
     }
+    if(detalle && (m!==g.m || nuevo.bruto!==g.bruto)) return toast('Usa Corregir solo este mes para revisar el reparto.','crit');
     trasladar(k,id,g,nuevo).then(ok=>{ if (ok) cerrar(); });
   });
+  $('#e-borrar').onclick=borrar;
+  if(detalle) {
+    $('#e-monto').readOnly=$('#e-bruto').readOnly=true;
+    $('#e-mensual').onclick=()=>hojaFijo(link.id,link.k);
+  }
+  const verFecha=()=>{
+    const f=$('#e-fecha').value;
+    $('#e-corte').textContent=fechaValida(f)?datosCargo({...leerPago($('#e-pago').value),f})?.aviso||'':'';
+  };
+  $('#e-fecha').onchange=$('#e-pago').onchange=verFecha;
+  verFecha();
   $('#e-anular').onclick = () => cambiarAnulacion(k,id,!g.x).then(ok=>{ if (ok) cerrar(); });
   if (!g.x) $('#e-fav').onclick = () => { guardar('cfg', { favs: { [nid()]: { m: g.m, c: g.c, p: g.p, t: g.t || '', n: g.n || '', x: false } } }, 'Atajo creado. Lo verás arriba de Nuevo gasto.').then(ok=>{ if(ok) cerrar(); }); };
 }
@@ -1609,7 +1819,7 @@ function csv() {
 }
 
 /* ---------- vista: tarjetas ---------- */
-const filaMSI = x => { const st = estadoMSI(x), f = st.fin; return `<button type="button" class="mov" data-a="edit-msi" data-id="${x.id}"><b>${esc(x.nombre)}</b><span class="m">${money(st.cuota || cuotaMSI(x, 0))}</span>
+const filaMSI = x => { const st = estadoMSI(x), f = st.fin; return `<button type="button" class="mov" data-a="edit-msi" data-id="${x.id}"><b>${esc(x.nombre)}</b><span class="m">${money(st.cuota)}</span>
   <small>${st.pagadas} de ${x.meses} cuotas transcurridas · por programar ${money(st.resta)} · termina en ${MESC[+f.slice(5) - 1]} ${f.slice(0, 4)}</small></button>`; };
 function pintarTarjetas() {
   const cs = tarjetas(), t = hoyD(), ms = listaMSI().filter(x => estadoMSI(x).vigente), ids = cs.map(c => c.id);
@@ -1617,9 +1827,10 @@ function pintarTarjetas() {
     const cred = c.tipo !== 'debito';
     let h = `<article class="card panel"><header><div><span class="tag">${cred ? 'Crédito' : 'Débito'}</span><h3>${esc(c.nombre)}</h3></div>
       <button type="button" class="btn sm" aria-label="Editar tarjeta ${esc(c.nombre)}" data-a="edit-t" data-id="${c.id}">Editar</button></header>`;
-    if (cred && c.corte) { const pcx = proxCorte(c); h += `<div class="kv"><span class="k">Fecha de corte · día ${c.corte}</span><span class="v">${fCorta(pcx)}</span><div class="x"><span class="pill">${cap(enDias(difDias(pcx, t)))}</span><span class="sub">Gastado en este periodo: <b class="num">${money(gastoPeriodo(c))}</b></span></div></div>`; }
+    if (cred && c.corte) { const pcx = proxCorte(c); h += `<div class="kv"><span class="k">Fecha de corte · día ${c.corte}</span><span class="v">${fCorta(pcx)}</span><div class="x"><span class="pill">${cap(enDias(difDias(pcx, t)))}</span><span class="sub">Total del periodo con previstos: <b class="num">${money(gastoPeriodo(c))}</b></span></div></div>`; }
     if (cred && c.pago) {
-      const pendientes=periodosTarjeta(c);
+      const pendientes=periodosTarjeta(c,62).filter(v=>v.pendiente || v.abonado || v.programado);
+      if(!pendientes.length) h+=`<p class="sub">${c.corte?'Sin saldo pendiente registrado.':'Falta el día de corte para sumar los cargos.'} Límite de pago · día ${c.pago}.</p>`;
       const v=pendientes.find(x=>!x.vencido) || pendientes.at(-1);
       const atrasos=pendientes.filter(x=>x.vencido);
       const principal=atrasos.at(-1) || v;
@@ -1687,11 +1898,14 @@ function hojaTarjeta(id) {
 }
 function cifrasCorte(v) {
   return filasDato([
-    [v.confirmado!==null ? 'Estado confirmado' : v.es?.cerrado ? 'Estimado al corte' : 'Cargos registrados',money(v.total)],
+    v.es ? ['Cargos registrados',money(v.es.registrado)] : null,
+    v.es?.futuros ? ['Cargos previstos',money(v.es.futuros)] : null,
+    v.confirmado!==null ? ['Estado confirmado',money(v.confirmado)] : null,
+    v.confirmado!==null && v.es && v.confirmado!==v.es.monto ? ['Diferencia con los cargos',money(r2(v.confirmado-v.es.monto))] : null,
     ['Abonado',money(v.abonado-v.creditos)],
     v.creditos ? ['Devoluciones a la tarjeta',money(v.creditos)] : null,
     v.programado ? ['Programado, aún sin aplicar',money(v.programado)] : null,
-    v.pagado && v.legado && v.saldo>0 ? ['Pago declarado en la versión anterior','Por conciliar'] : v.saldo<0 ? ['Excedente en este corte',money(-v.saldo)] : ['Pendiente',money(v.pendiente)]
+    v.pagado && v.legado && v.saldo>0 ? ['Pago declarado en la versión anterior','Por conciliar'] : v.saldo<0 ? ['Excedente en este corte',money(-v.saldo)] : [v.es?.futuros?'Saldo estimado con previstos':'Pendiente',money(v.pendiente)]
   ]);
 }
 function panelCorte(c,v) {
@@ -1699,8 +1913,9 @@ function panelCorte(c,v) {
   return `<section class="ciclo">
     <header><h3>${v.vencido?'Venció':'Vence'} el ${fCorta(v.fecha)} ${v.fecha.getFullYear()}</h3>
     <span class="pill ${estado}">${cap(enDias(v.dias))}</span></header>
-    ${v.es && !v.es.cerrado ? '<p class="sub">Corte abierto hasta el '+fCorta(v.es.cierre)+'. El total puede cambiar.</p>':''}
+    ${v.es ? `<p class="sub">Corte ${fechaBreve(v.es.cierre)}${v.es.cerrado?'':' · abierto'}</p>`:'<p class="nota">Configura el día de corte para sumar los cargos.</p>'}
     ${cifrasCorte(v)}
+    ${desgloseCorte(v.es)}
     ${v.es?.cargos.some(g=>g.fj && g.bruto==null)?'<p class="nota">Hay pagos mensuales antiguos sin cargo total confirmado. Revisa el importe en Histórico.</p>':''}
     ${v.es && +v.es.cierre===+v.fecha ? '<p class="sub">El corte y el límite coinciden. Confirma las fechas del estado de cuenta.</p>':''}
     <div class="acciones"><button class="btn primary" data-a="pagar-t" data-id="${c.id}" data-k="${v.clave}" aria-label="Registrar abono en ${esc(c.nombre)} de ${mesLargo(v.clave)}">Registrar abono</button>
@@ -1732,20 +1947,24 @@ function conciliar(id,k) {
       guardar('pagos',{cortes:{[id+'_'+k]:{limite,cierre,confirmado,reabierto:true}}},'Corte actualizado').then(ok=>{ if(ok) hojaPagoT(id,k); });
     });
 }
+function desgloseCorte(es) {
+  if(!es || !es.cargos.length) return '';
+  const cargos=es?.cargos.slice().sort((a,b)=>a.f.localeCompare(b.f)) || [];
+  const lista=cargos.map(g=>`<li><span>${esc(g.f)}${g.f>hoy()?' · previsto':''} · ${esc(g.n||g.c)}
+    ${g.fj && g.bruto==null ? '<br>Registro antiguo. Verifica el cargo completo.' : g.bruto>g.m ? '<br>Tu parte '+money(g.m):''}</span><b>${money(montoCargo(g))}</b></li>`).join('');
+  return `<details><summary>${cargos.length} ${cargos.length===1?'cargo':'cargos'} · ${money(es.monto)}</summary><p class="sub">Después del ${iso(es.inicio)} y hasta el ${iso(es.cierre)}, inclusive.</p><ul>${lista}</ul></details>`;
+}
 function hojaPagoT(id,k) {
   if (!S.cfg.tarjetas[id] || !mesValido(k)) return;
   const c={...enMes(S.cfg.tarjetas[id],k),id};
   if (!c.pago) return toast('Indica el día límite de pago de la tarjeta.','crit');
   const v=ciclo(c,k), es=v.es;
-  const cargos=es?.cargos.slice().sort((a,b)=>a.f.localeCompare(b.f)) || [];
-  const lista=cargos.map(g=>`<li><span>${esc(g.f)} · ${esc(g.n||g.c)}
-    ${g.fj && g.bruto==null ? '<br>Registro antiguo. Verifica el cargo completo.' : g.bruto>g.m ? '<br>Tu parte '+money(g.m):''}</span><b>${money(montoCargo(g))}</b></li>`).join('');
   const abonos=v.abonos.map(a=>`<li><span>${a.f} ${a.credito?`· devolución`:``} ${programadoA(a)?'· programado':''}</span><b>${money(a.m)}</b></li>`).join('');
   const abierto=es && !es.cerrado;
   abrir('Pago de '+c.nombre,`<p class="sub">Vencimiento · ${esc(iso(v.fecha))}${abierto?' · corte abierto':''}</p>
     <div class="ciclo">${cifrasCorte(v)}</div>
     ${v.legado ? '<p class="nota">Liquidación anterior declarada por '+(v.legado.m?money(v.legado.m):'importe desconocido')+'. Revisa el estado antes de hacer otro abono.</p>':''}
-    ${es ? `<details><summary>${cargos.length} ${cargos.length===1?'cargo':'cargos'} · ${money(es.monto)}</summary><p class="sub">Después del ${iso(es.inicio)} y hasta el ${iso(es.cierre)}, inclusive.</p><ul>${lista}</ul></details>`:''}
+    ${desgloseCorte(es)}
     ${abonos ? `<details><summary>Abonos del periodo</summary><ul>${abonos}</ul></details>`:''}
     <button type="button" id="pt-conciliar" class="link">Conciliar con el estado de cuenta</button>
     <div class="row2"><label for="pt-fecha">Fecha del abono<input id="pt-fecha" type="date" value="${hoy()}"></label>
@@ -1787,11 +2006,13 @@ function corregirCuota(id,k) {
     <label>Importe de esta cuota<input inputmode="decimal" id="cuota-m" value="${g.m}"></label>
     <label>Fecha del cargo<input type="date" id="cuota-f" value="${g.f}"></label>
     <button class="btn primary">Guardar corrección</button>
-    <button type="button" class="btn" id="cuota-plan">Ver plan de compra</button>`,async()=>{
+    <button type="button" class="btn" id="cuota-plan">Ver plan de compra</button>
+    <button type="button" class="btn peligro" id="borrar-cuota">Borrar esta cuota</button>`,async()=>{
       const m=leerMonto($('#cuota-m').value), f=$('#cuota-f').value;
       if (!dineroValido(m) || !fechaValida(f) || f.slice(0,7)!==k) return toast('Revisa el importe y el mes del cargo.','crit');
       if (await guardar('pagos',{cuotas:{[id+'_'+k]:{m,f}}},'Cuota corregida')) cerrar();
     });
+  $('#borrar-cuota').onclick=()=>confirmarBorrado('cuota',id,k,g.n,g.m);
   $('#cuota-plan').onclick=()=>hojaMSI(id);
 }
 function hojaMSI(id, tarjeta) {
@@ -1816,7 +2037,11 @@ function hojaMSI(id, tarjeta) {
       const n=Math.max(0,difMeses(x.inicio,actual()));
       if (n && (d.inicio!==x.inicio || d.meses<=n)) return toast('Ya hay cuotas anteriores. Corrige cada una desde Histórico o archiva la compra.','crit');
       d.previas=n;
-      d.aplicado=suma(Array.from({length:n},(_,i)=>virtuales(mesMas(x.inicio,i)).find(v=>v.msi===id)||{m:0}));
+      // Reservar el importe original incluso si la cuota está en la papelera.
+      d.aplicado=suma(Array.from({length:n},(_,i)=>{
+        const k=mesMas(x.inicio,i);
+        return {m:S.pagos.cuotas[id+'_'+k]?.m ?? cuotaMSI(enMes(x,k),i)};
+      }));
       if (d.total<d.aplicado) return toast('El total es menor que las cuotas ya registradas.','crit');
     }
     guardar('cfg', { msi: { [id || nid()]: d } }, 'Compra a meses guardada').then(ok=>{ if(ok) cerrar(); });
@@ -1841,16 +2066,26 @@ function pintarFijos() {
   $('#f-lista').innerHTML = fs.length ? fs.map(f => {
     const rp = reparto(f), pg = pagoF(f.id, k), venc = fechaDia(+k.slice(0, 4), +k.slice(5) - 1, f.dia || 1), dd = difDias(venc, t);
     const avance=avanceDeuda(f.id), terminado=avance && !avance.resta;
+    const movimiento=cargoMensual(f,k,pg), datos=datosCargo(movimiento);
+    const registrar=datos?'Registrar cargo':'Marcar pagado';
+    const inicia=!pg && f.creada && iso(venc)<iso(new Date(f.creada));
+    const siguiente=inicia && !terminado && datos && !ocultarMensual(f.id,mesMas(k,1)) && !pagoF(f.id,mesMas(k,1)) ?
+      cargoMensual({...f,...enMes(S.cfg.fijos[f.id],mesMas(k,1))},mesMas(k,1)) : null;
     let pill;
     if (terminado && !pg) pill='<span class="pill good">Deuda liquidada</span>';
+    else if (pg && datos) pill=`<span class="pill good">Cargo registrado · ${fCorta(parse(movimiento.f))}</span>`;
     else if (pg) pill = `<span class="pill good">Pagado el ${fCorta(parse(pg.f))} ✓</span>`;
-    else if (!avance && f.creada && iso(venc)<iso(new Date(f.creada))) pill=`<span class="pill">Inicia el próximo mes</span>`;
+    else if (inicia) pill=`<span class="pill">Inicia el próximo mes · puedes registrar un cargo anterior</span>`;
+    else if (datos) pill=`<span class="pill">${dd<0?'Cargo por revisar':'Cargo previsto'} · ${fCorta(venc)}</span>`;
     else if (dd < 0) pill = `<span class="pill ${actual ? 'crit' : ''}">${actual ? 'Venció ' + enDias(dd) : 'Sin pago registrado'}</span>`;
     else pill = `<span class="pill ${dd <= 3 ? 'warn' : ''}">Vence ${dd <= 31 ? enDias(dd) : 'el ' + fCorta(venc)}</span>`;
-    let h = `<article class="card panel"><header><div><span class="tag">${esc(f.cat || '')} · día ${f.dia}</span><h3>${esc(f.nombre)}</h3></div>
+    let h = `<article class="card panel"><header><div><span class="tag">${esc(f.cat || '')} · ${esc(etqPago(movimiento))}${datos?'':' · día '+f.dia}</span><h3>${esc(f.nombre)}</h3></div>
       <button type="button" class="btn sm" aria-label="Editar ${esc(f.nombre)}" data-a="edit-f" data-id="${f.id}">Editar</button></header>
       <div class="kv"><span class="k">Total del mes</span><span class="v num">${money(f.monto)}</span><div class="x">${pill}
-      ${!pg && (terminado || (!avance && f.creada && iso(venc)<iso(new Date(f.creada)))) ? '' : pg ? `<button type="button" class="link" style="padding:0" aria-label="Desmarcar ${esc(f.nombre)}" data-a="des-f" data-id="${f.id}" data-k="${k}">Desmarcar</button>` : `<button type="button" class="btn sm primary" aria-label="Marcar pagado ${esc(f.nombre)}" data-a="pagar-f" data-id="${f.id}" data-k="${k}">Marcar pagado</button>`}</div></div>
+      ${!pg && terminado ? '' : pg ? `<button type="button" class="link" style="padding:0" aria-label="Desmarcar ${esc(f.nombre)}" data-a="des-f" data-id="${f.id}" data-k="${k}">Desmarcar</button>` : `<button type="button" class="btn sm primary" aria-label="${registrar} ${esc(f.nombre)}" data-a="pagar-f" data-id="${f.id}" data-k="${k}">${registrar}</button>`}</div></div>
+      ${siguiente && datosCargo(siguiente)?`<p class="sub">Próximo cargo ${fechaBreve(parse(siguiente.f))} · ${esc(datosCargo(siguiente).aviso)}</p>`:''}
+      ${datos && !inicia && (pg || !terminado) ? `<p class="sub">${pg?'':'Si se carga el '+fechaBreve(venc)+' · '}${esc(datos.aviso)}</p>`:''}
+      ${borrado('serie',f.id)?'<p class="sub">Serie borrada · mes con actividad</p>':''}
       ${pg ? `<button class="link" data-a="corregir-f" data-id="${f.id}" data-k="${k}">Corregir solo este mes</button>` : ''}`;
     if(avance) h+=`<div class="ciclo"><h3>Deuda total · ${money(avance.total)}</h3>
       <progress class="avance" aria-label="Pagado de la deuda" max="${avance.total}" value="${Math.min(avance.total,avance.pagado)}"></progress>
@@ -1873,7 +2108,7 @@ function pintarFijos() {
           ${pagos.map(p=>`<div class="dato"><span>${p.f} · ${money(p.m)}</span><button class="link" aria-label="Anular reembolso de ${esc(o.n)} por ${money(p.m)}" data-a="anular-reembolso" data-id="${p.key}">Anular</button></div>`).join('')}`;
       }).join('')+'</div>';
     }
-    return h + '</article>';
+    return h+`<button type="button" class="btn sm peligro" data-a="borrar-f" data-id="${f.id}" data-k="${k}" aria-label="Borrar ${esc(f.nombre)}">Borrar</button></article>`;
   }).join('') : '<p class="vacio">Agrega tus pagos de cada mes. Puedes repartirlos en partes iguales o con montos distintos por persona.</p>';
 }
 function hojaReembolso(id,k,n) {
@@ -1897,7 +2132,7 @@ function hojaFijo(id,periodo) {
   abrir(periodo ? 'Corregir '+mesLargo(periodo) : id ? 'Editar pago mensual' : 'Nuevo pago mensual', `
     <label for="fj-nombre">Nombre<input id="fj-nombre" maxlength="40" placeholder="Renta, Internet, Netflix…" value="${esc(f.nombre || '')}"></label>
     <div class="row2"><label for="fj-monto">Monto mensual<input id="fj-monto" inputmode="decimal" placeholder="0.00" value="${esc(f.monto || '')}"></label>
-    <label for="fj-dia">Día de pago<input id="fj-dia" type="number" inputmode="numeric" min="1" max="31" placeholder="1 a 31" value="${esc(f.dia || '')}"></label></div>
+    <label for="fj-dia"><span id="fj-etiqueta">Día de pago</span><input id="fj-dia" type="number" inputmode="numeric" min="1" max="31" placeholder="1 a 31" value="${esc(f.dia || '')}"></label></div>
     ${periodo?'':`<details ${f.deuda?'open':''}><summary>Deuda a plazos · opcional</summary>
       <p class="sub">Arriba escribe la mensualidad. Aquí indica la deuda completa. Se suman los pagos mensuales registrados y se ajusta la última cuota. Evita duplicar una compra que ya tengas en Tarjetas → Compras a meses.</p>
       <div class="row2"><label>Deuda total<input id="fj-deuda" inputmode="decimal" placeholder="0.00" value="${f.deuda||''}"></label>
@@ -1905,6 +2140,7 @@ function hojaFijo(id,periodo) {
       <p class="sub">El importe anterior excluye pagos ya registrados en la app. Tu casilla personal no reduce esta deuda.</p></details>`}
     <div class="row2"><label for="fj-cat">Categoría<select id="fj-cat">${optCats(f.cat || 'Servicios')}</select></label>
     <label for="fj-pago">Lo pago con<select id="fj-pago">${optPago(f.p, f.t)}</select></label></div>
+    <p class="sub" id="fj-corte" hidden></p>
     ${periodo?'<p class="sub">Se actualizan el reparto y el cargo de este mes. El plan conserva sus importes.</p>':id?'<p class="sub">Los cambios se aplican a partir de este mes. Para modificar un pago registrado, usa Corregir solo este mes.</p>':''}
     <fieldset><legend>¿Lo divides con alguien?</legend>
       <div class="addp"><input id="fj-per" maxlength="24" placeholder="Nombre de la persona" aria-label="Nombre de la persona"><button type="button" class="btn" id="fj-add">Agregar</button></div>
@@ -1958,6 +2194,18 @@ function hojaFijo(id,periodo) {
   $('#fj-ps').onclick = e => { const b = e.target.closest('[data-qi]'); if (b) { ps.splice(+b.dataset.qi, 1); ms.splice(+b.dataset.qi, 1); pintarP(); } };
   $('#fj-ps').oninput = e => { const i = e.target.dataset.mi; if (i != null) { ms[+i] = e.target.value; prev(); } };
   $('#fj-modo').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { modoR = b.dataset.m; pintarP(); } };
+  const vistaFijo=()=>{
+    const k=periodo||actual(), dia=Number($('#fj-dia').value);
+    const diaActual=diaValido(dia)?iso(diaMes(k,dia)):hoy();
+    const proximo=!id && diaActual<hoy() ? iso(diaMes(mesMas(k,1),dia)):diaActual;
+    const f=periodo && pagoF(id,k)?.f || proximo;
+    const datos=datosCargo({...leerPago($('#fj-pago').value),f});
+    $('#fj-etiqueta').textContent=datos?'Día de cargo':'Día de pago';
+    $('#fj-corte').hidden=!datos;
+    $('#fj-corte').textContent=datos?'El día de cargo es cuando se cobra el servicio. '+(diaValido(dia)?'Para el '+f+' · '+datos.aviso:'El límite de pago lo fija tu tarjeta.'):'';
+  };
+  $('#fj-pago').onchange=$('#fj-dia').oninput=vistaFijo;
+  vistaFijo();
   $('#fj-monto').oninput = prev; $('#fj-yo').onchange = prev;
   if (id && !periodo) $('#fj-arch').onclick = () => { guardar('cfg', { fijos: { [id]: { archivado: true } } }, 'Pago archivado', { texto: 'Deshacer', fn: () => guardar('cfg', { fijos: { [id]: { archivado: false } } }, 'Pago restaurado') }).then(ok=>{ if(ok) cerrar(); }); };
   pintarP();
@@ -1966,23 +2214,35 @@ function hojaPagoF(id, k) {
   const f = fijos(k).find(x=>x.id===id); if (!f) return;
   if(!f.monto && avanceDeuda(id)) return toast('La deuda ya está liquidada.');
   const rp = reparto(f);
-  abrir('Pagar ' + f.nombre, `<p class="sub">${esc(mesLargo(k))} · total ${money(f.monto)}</p>
-    <label for="pf-fecha">Fecha en que pagaste<input id="pf-fecha" type="date" value="${hoy()}"></label>
+  const datos=datosCargo(cargoMensual(f,k));
+  const prevista=iso(diaMes(k,f.dia));
+  abrir((datos?'Registrar cargo · ':'Pagar ') + f.nombre, `<p class="sub">${esc(mesLargo(k))} · total ${money(f.monto)}</p>
+    <label for="pf-fecha">${datos?'Fecha real del cargo':'Fecha en que pagaste'}<input id="pf-fecha" type="date" max="${hoy()}" value="${datos && prevista<=hoy()?prevista:hoy()}"></label>
+    <p class="sub" id="pf-corte"></p>
     <p class="nota"><b>${f.p==='tar' ? 'Cargo a tarjeta · '+money(f.monto) : 'Se suma a tus gastos'}</b>${rp.mio > 0 ? 'Tu parte, ' + money(rp.mio) + ', se registra en ' + esc(f.cat || 'Otros') + '.' : 'Tu gasto personal es $0.'}</p>
-    <button class="btn primary block" type="submit">Marcar como pagado</button>`, () => {
+    <button class="btn primary block" type="submit">${datos?'Registrar cargo':'Marcar como pagado'}</button>`, () => {
     const fe=$('#pf-fecha').value;
     if (!fechaValida(fe) || fe>hoy()) return toast('Elige la fecha en que se realizó el cargo.','crit');
     if(avanceDeuda(id)?.resta<f.monto) return toast('El saldo cambió. Reabre el pago mensual.','crit');
     const clave=id+'_'+k, prev=S.pagos.fijos[clave], mk=fe.slice(0,7);
+    if (ocultarMensual(id,k)) return toast('Revisa la papelera antes de registrar este mes.','crit');
     if (prev?.ok) return toast('Este pago ya está registrado.','crit');
+    if(!confirmarCargoUnico({p:f.p,t:f.t,f:fe,m:f.monto},true)) return;
     const registrarCargo=rp.mio>0 || f.p==='tar', gid=registrarCargo ? prev?.gid || 'fijo_'+clave : '';
     const lot={pagos:{fijos:{[clave]:{ok:true,f:fe,gid,mk,revisado:false,diferencia:null,detalle:Object.fromEntries(Object.entries(f).filter(([q])=>!['antes','id'].includes(q)))}}}};
     if (gid) {
       lot['m-'+mk]={items:{[gid]:{ m:rp.mio, bruto:f.monto, c:f.cat || 'Otros', p:f.p || 'efe', t:f.t || '', f:fe, n:f.nombre, ts:Date.now(), fj:id, periodo:k, x:false, mov:false }}};
       if (prev?.gid && prev.mk!==mk && S.meses[prev.mk]?.[gid]) lot['m-'+prev.mk]={items:{[gid]:{mov:true,x:true,destino:mk}}};
     }
-    guardarLote(lot,f.nombre+' marcado como pagado').then(ok=>{ if (ok) cerrar(); });
+    guardarLote(lot,f.nombre+(datos?' · cargo registrado':' marcado como pagado')).then(ok=>{ if (ok) cerrar(); });
   }, true);
+  const mostrar=()=>{
+    const fe=$('#pf-fecha').value;
+    const detalle=fechaValida(fe) && datosCargo({...f,f:fe});
+    $('#pf-corte').textContent=detalle?etqPago(f)+' · '+detalle.aviso+' · El abono al banco se registra en Tarjetas.':'';
+  };
+  $('#pf-fecha').onchange=mostrar;
+  mostrar();
 }
 
 /* ---------- vista: resumen ---------- */
@@ -2041,6 +2301,10 @@ function pintarResumen() {
     ['De este mes',md.total ? money(md.total)+' · '+[...new Set(md.det.map(x=>x.n))].join(', ') : 'Nada'],
     ...anteriores.map(x=>[mesLargo(x.k),money(x.total)+' · '+[...new Set(x.det.map(d=>d.n))].join(', ')]),
   ]);
+  const cortes=todos.filter(p=>p.tipo==='t');
+  if(cortes.length) $('#r-com').innerHTML+=`<div class="cortes"><h3>Saldo por corte</h3>
+    <p class="sub">Incluye los cargos completos, también los compartidos. Los abonos reducen el saldo sin sumar gastos.</p>
+    ${cortes.map(filaProx).join('')}</div>`;
 }
 function contexto(privado=false) {
   const t = hoyD(), L = ['Estos son los datos de mi app de control de gastos. Hoy es ' + hoy() + ' (' + DIAS[t.getDay()] + '). Moneda: pesos mexicanos.', '', 'TARJETAS:'];
@@ -2049,7 +2313,7 @@ function contexto(privado=false) {
     const p = [c.nombre, c.tipo === 'debito' ? 'débito' : 'crédito'];
     if (c.tipo !== 'debito' && c.corte) p.push('corte día ' + c.corte + ', próximo corte ' + iso(proxCorte(c)), 'gastado en el periodo actual ' + gastoPeriodo(c));
     if (c.tipo!=='debito' && c.pago) {
-      for (const v of periodosTarjeta(c)) p.push('vence '+iso(v.fecha)+(v.vencido?' (VENCIDO)':'')+', abonado '+v.abonado+', pendiente '+v.pendiente);
+      for (const v of periodosTarjeta(c,60)) if(v.pendiente) p.push('vence '+iso(v.fecha)+(v.vencido?' (VENCIDO)':'')+', '+resumenCorte(v));
     }
     const r = recordatorio(c); if (r) p.push('debo hacer una compra cada ' + r.cada + ' meses; última ' + (r.ultima || 'sin registro') + '; siguiente antes de ' + iso(r.limite));
     if (c.nota && !privado) p.push('nota: ' + c.nota);
@@ -2060,7 +2324,8 @@ function contexto(privado=false) {
   L.push('', 'PAGOS MENSUALES (mes actual ' + ym(t) + '):');
   const fs = fijos(); if (!fs.length) L.push('(ninguno)');
   fs.forEach(f => { const rp = reparto(f), k = ym(t);
-    L.push('- ' + [f.nombre, 'total ' + f.monto, 'día ' + f.dia, pagoF(f.id, k) ? 'pagado este mes' : 'sin pagar este mes', 'mi parte ' + rp.mio,
+    const pg=pagoF(f.id,k), g=cargoMensual(f,k,pg), datos=datosCargo(g);
+    L.push('- ' + [f.nombre, 'total ' + f.monto, datos ? (pg?'cargo registrado ':'cargo previsto ')+g.f+' · '+etqPago(g)+' · '+datos.aviso : 'día '+f.dia+(pg?' · pagado':' · sin pagar'), 'mi parte ' + rp.mio,
       ...rp.otros.map(o => (privado?'Participante':o.n)+' pendiente '+porCobrar(f.id,k,o))].join(' | ')); });
   for (const v of pendienteAnterior()) L.push('- '+v.k+' · por cobrar '+v.total+(privado?'':' · '+v.det.map(d=>d.n+' '+d.m).join(', ')));
   const pr = Object.keys(S.cfg.presu || {}).filter(c => presu(c) > 0);
@@ -2097,8 +2362,6 @@ function ics() {
   const ev = (uid, d, titulo, desc, regla) => { L.push('BEGIN:VEVENT', 'UID:' + encodeURIComponent(uid) + '@cuentas-claras', 'DTSTAMP:' + sello, 'DTSTART;VALUE=DATE:' + d8(d), 'DTEND;VALUE=DATE:' + d8(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)));
     if (regla) L.push('RRULE:' + regla);
     L.push('SUMMARY:' + tx(titulo), 'DESCRIPTION:' + tx(desc), 'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + tx(titulo), 'TRIGGER:-PT15H', 'END:VALARM', 'END:VEVENT'); };
-  const mensual = dia => dia <= 28 ? 'FREQ=MONTHLY;BYMONTHDAY=' + dia : 'FREQ=MONTHLY;BYMONTHDAY=' + Array.from({ length: dia - 27 }, (_, i) => 28 + i).join(',') + ';BYSETPOS=-1';
-  const prox = dia => { const t = hoyD(); let d = fechaDia(t.getFullYear(), t.getMonth(), dia); if (d < t) d = fechaDia(t.getFullYear(), t.getMonth() + 1, dia); return d; };
   let n = 0;
   tarjetas().forEach(c => {
     if (c.tipo!=='debito' && (c.pago||c.corte)) {
@@ -2106,7 +2369,7 @@ function ics() {
         const k=mesMas(actual(),i);
         if (c.pago) {
           const v=ciclo(c,k);
-          if (!v.pagado && !v.vencido) { ev('pago-'+c.id+'-'+k,v.fecha,'Pagar tarjeta '+c.nombre,'Revisa el estado de cuenta. '+(c.nota||''),null); n++; }
+          if (!v.pagado && !v.vencido) { ev('pago-'+c.id+'-'+k,v.fecha,'Límite de pago · '+c.nombre,'Revisa el saldo del corte en la app. '+(c.nota||''),null); n++; }
         }
         if (c.corte) {
           const d=fechaCierre(c,mesMas(k,c.pago>c.corte?0:1));
@@ -2116,7 +2379,12 @@ function ics() {
     }
     const r = recordatorio(c); if (r) { ev('compra-' + c.id, r.limite < hoyD() ? hoyD() : r.limite, 'Hacer una compra con ' + c.nombre, c.nota || 'Para que no cobren anualidad.', null); n++; }
   });
-  fijos().forEach(f => { if (f.dia && f.monto && avanceDeuda(f.id)?.resta!==0) { const rp = reparto(f); ev('fijo-' + f.id, prox(f.dia), 'Pagar ' + f.nombre, 'Total ' + money(f.monto) + (rp.otros.length ? '. Te dan: ' + rp.otros.map(o => o.n + ' ' + money(o.m)).join(', ') : ''), mensual(f.dia)); n++; } });
+  const previstos=[], otros=eventosMensuales(400,previstos);
+  for(const p of [...otros,...previstos]) {
+    if(p.vencido || p.clave>mesMas(actual(),12)) continue;
+    ev('fijo-'+p.id+'-'+p.clave,p.fecha,(p.previsto?'Cargo previsto · ':'Pagar ')+p.titulo,p.detalle,null);
+    n++;
+  }
   L.push('END:VCALENDAR');
   return { n, texto: L.map(doblar).join('\r\n')+'\r\n' };
 }
@@ -2155,6 +2423,14 @@ async function restaurar(texto, vistaPrevia, reparar=false) {
   });
   invalidar(); await recargar(); canal?.postMessage('cambio'); programarSync(1500); return ids.length;
 }
+function panelPapelera() {
+  const lista=Object.entries(S.pagos.papelera).filter(([,p])=>p.ok).sort((a,b)=>b[1].u-a[1].u);
+  const tipos={gasto:'Gasto',mes:'Mensual',serie:'Serie mensual',cuota:'Cuota'};
+  return `<section class="aj"><details><summary>Papelera (${lista.length})</summary>
+    <p class="sub">${lista.length?'Se conservan los datos para restaurarlos en tus equipos.':'No hay gastos borrados.'}</p>
+    ${lista.map(([clave,p])=>`<div class="dato"><span>${esc(p.nombre)}<br><small>${tipos[p.tipo]}${p.periodo?' · '+mesLargo(p.periodo):''} · borrado el ${p.f}</small></span>
+      <button class="link" type="button" data-papelera="${esc(clave)}">Restaurar</button></div>`).join('')}</details></section>`;
+}
 function panelRecuperacion() {
   const archivos=['tarjetas','fijos','msi'].flatMap(g=>Object.entries(S.cfg[g])
     .filter(([,v])=>g==='tarjetas'?v.archivada:v.archivado)
@@ -2183,20 +2459,32 @@ async function recuperarGasto(id,mes) {
 async function previsualizar(texto) {
   const docs=leerRespaldo(texto), local=docsDe(await alm.todo()), previo=estable(local);
   if (!Object.keys(docs).length) throw new Error('El respaldo está vacío.');
-  const resumen=items=>{
-    const gs=Object.values(items||{}).filter(g=>g.f&&!g.x&&!g.mov);
+  const antes=invalidos.has('pagos')?partesValidas('pagos',local.pagos):local.pagos||{};
+  const despues=lww(antes,docs.pagos||{});
+  const resumen=(items,pagos)=>{
+    const ocultos=new Set();
+    for(const p of Object.values(pagos.papelera||{})) {
+      if(!p.ok) continue;
+      if(p.tipo==='gasto') ocultos.add(p.ref);
+      if(p.tipo==='mes') ocultos.add(pagos.fijos?.[p.ref+'_'+p.periodo]?.gid);
+    }
+    const gs=Object.entries(items||{}).filter(([id,g])=>g.f&&!g.x&&!g.mov&&!ocultos.has(id) &&
+      !(g.fj && g.periodo && pagos.papelera?.[clavePapelera('mes',g.fj,g.periodo)]?.ok)).map(([,g])=>g);
     return gs.length+' gastos · '+money(suma(gs));
   };
   const danados=Object.keys(docs).filter(id=>invalidos.has(id));
   const filas=[...new Set([...Object.keys(docs),...Object.keys(local).filter(id=>id.startsWith('m-'))])].sort().map(id=>{
-    if (!propia(docs,id)) return `<p><b>${esc(id)}</b> · ${resumen(partesValidas(id,local[id]).items)} · solo local, sin cambios</p>`;
+    if (!propia(docs,id)) {
+      const items=partesValidas(id,local[id]).items;
+      return `<p><b>${esc(id)}</b> · ${resumen(items,antes)} → ${resumen(items,despues)} · movimientos locales</p>`;
+    }
     const orig=invalidos.has(id)?partesValidas(id,local[id]):local[id]||{}, nuevo=validarDoc(id,lww(orig,docs[id]));
     const registros=d=>Object.entries(d).flatMap(([g,v])=>g==='cats' ? [[g,v]] : Object.entries(v).map(([k,x])=>[g+'.'+k,x]));
     const ant=new Map(registros(orig)), entrantes=registros(docs[id]);
     const conflictos=entrantes.filter(([k,v])=>ant.has(k)&&estable(ant.get(k))!==estable(v)).length;
     const agregados=entrantes.filter(([k])=>!ant.has(k)).length;
-    const cuenta=d=>id.startsWith('m-') ? resumen(d.items) : registros(d).length+' registros';
-    return `<p><b>${esc(id)}</b> · ${cuenta(orig)} → ${cuenta(nuevo)}<br><small>${agregados} nuevos · ${conflictos} con diferencias</small></p>`;
+    const cuenta=(d,pagos)=>id.startsWith('m-') ? resumen(d.items,pagos) : registros(d).length+' registros';
+    return `<p><b>${esc(id)}</b> · ${cuenta(orig,antes)} → ${cuenta(nuevo,despues)}<br><small>${agregados} nuevos · ${conflictos} con diferencias</small></p>`;
   });
   abrir('Revisar respaldo',`<p>Los cambios más recientes por registro prevalecen. Los totales incluyen gastos personales registrados, sin cuotas calculadas. Se guardará la copia local anterior y los cambios quedarán pendientes de sincronización.</p>
     ${filas.join('')}${danados.length?`<label class="check"><input id="reparar" type="checkbox" required> Reparar ${esc(danados.join(', '))} con los registros legibles y este respaldo. Se conservará el original dañado por separado.</label>`:''}<button class="btn primary">Combinar respaldo</button><button type="button" id="imp-cancelar" class="btn">Cancelar</button>`,async()=>{
@@ -2220,7 +2508,7 @@ function hojaAjustes() {
     : M.ultErr ? M.ultErr
     : (M.ultSync ? 'Última copia: ' + hace(M.ultSync) + '.' : 'Aún no se ha hecho la primera copia.') + (pend ? ' Hay cambios por copiar.' : '');
   abrir('Ajustes', `
-    <p class="sub">Cuentas Claras · v2.1.0 · Inicio local ${duracionInicio??0} ms</p>${panelRecuperacion()}
+    <p class="sub">Cuentas Claras · v2.2.0 · Inicio local ${duracionInicio??0} ms</p>${panelPapelera()}${panelRecuperacion()}
     <section class="aj"><h3>Copia en GitHub</h3>
       <p class="sub" id="aj-est">${esc(est)}</p>
       ${con ? `<p class="sub">Repositorio: <b>${esc(M.repo)}</b></p>
@@ -2245,7 +2533,7 @@ function hojaAjustes() {
       <div class="acciones"><button type="button" class="btn" id="aj-cats">Categorías y presupuestos</button><button type="button" class="btn" id="aj-favs">Atajos</button></div>
     </section>
     <section class="aj"><h3>Recordatorios en tu calendario</h3>
-      <p class="sub">Descarga tus cortes, fechas de pago y pagos mensuales como eventos. Incluye este mes y los 12 siguientes para tarjetas. Actualízalos si cambias las fechas. Ábrelo con tu app de calendario para importarlos.</p>
+      <p class="sub">Descarga tus cortes, fechas de pago y pagos mensuales como eventos. Incluye este mes y los 12 siguientes. Actualízalos si cambias las fechas. Ábrelo con tu app de calendario para importarlos.</p>
       <button type="button" class="btn block" id="aj-ics">Descargar eventos (.ics)</button>
     </section>
     <section class="aj"><h3>Instalar</h3>
@@ -2287,6 +2575,7 @@ function hojaAjustes() {
       const docs=await alm.get(d.copia);
       if (docs) bajar('cuentas-claras-'+d.copia+'.json',paquete(docs),'application/json');
     }
+    if (d.papelera && await recuperarBorrado(d.papelera)) return hojaAjustes();
     if (d.mensual) return hojaGasto(d.mensual,d.id);
     if (d.revisado && await guardar('pagos',{fijos:{[d.revisado]:{revisado:true}}},'Revisión registrada')) hojaAjustes();
     if (d.recuperar) await recuperarGasto(d.id,d.recuperar);
@@ -2356,6 +2645,7 @@ const A = {
   compra: d => guardar('cfg', { tarjetas: { [d.id]: { ultCompra: hoy() } } }, 'Se reinició el recordatorio.',{texto:'Deshacer',fn:((ultCompra)=>()=>guardar('cfg',{tarjetas:{[d.id]:{ultCompra}}},'Recordatorio restaurado'))(S.cfg.tarjetas[d.id].ultCompra||'')}),
   'corregir-f':d=>hojaFijo(d.id,d.k),
   'nuevo-f': () => hojaFijo(''), 'edit-f': d => hojaFijo(d.id),
+  'borrar-f':d=>borrarMensual(d.id,d.k),
   'pagar-f': d => hojaPagoF(d.id, d.k || ym(hoyD())),
   'des-f': d => {
     const clave=d.id+'_'+d.k,p=S.pagos.fijos[clave]; if (!p?.ok) return;
